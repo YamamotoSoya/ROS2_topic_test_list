@@ -1,3 +1,6 @@
-# チェックしたいtopic
-topic: /test       # topic名
-expected_hz: 10    # 期待する周期（Hz）
+# チェックしたいtopicを並べる
+topics:
+  - topic: /test       # topic名
+    expected_hz: 10    # 期待する周期（Hz）
+  - topic: /scan
+    expected_hz: 20

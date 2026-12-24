@@ -37,16 +37,16 @@ class TopicRateCheck(Node):
         self.declare_parameter('measure_sec', 4.0, num)  # 測定時間（s）
         self.declare_parameter('wait_sec', 5.0, num)  # topicが見つかるまで待つ時間（s）
 
-        # YAMLからtopic名と期待する周期を読む
+        # YAMLからtopic名と期待する周期の一覧を読む
+        # [{'topic': '/test', 'expected_hz': 10}, {'topic': '/scan', 'expected_hz': 20}]
         with open(self.get_parameter('config').value) as f:
             data = yaml.safe_load(f)
-        self.topic = data['topic']
-        self.expected_hz = float(data['expected_hz'])
-        self.count = 0  # message受信数
+        self.topics = data['topics']
+        self.counts = {t['topic']: 0 for t in self.topics}  # topicごとのmessage受信数
 
-    # message受信時にcountup
-    def _count(self, _msg):
-        self.count += 1
+    # message受信時にそのtopicをcountup
+    def _count(self, topic):
+        self.counts[topic] += 1
 
     # 指定時間spinonceを繰り返す
     def _spin_for(self, sec):
@@ -54,49 +54,64 @@ class TopicRateCheck(Node):
         while time.monotonic() < end:
             rclpy.spin_once(self, timeout_sec=0.05)
 
-    # topicの型名を取得する。見つからなければNoneを返す
-    def _find_type(self):
-        # publisherが見つかるまでwait_sec秒待ち、調べたいtopicが見つかれば型名を返す
+    # 全topicの型名を {topic名: 型名} で返す。見つからなかったtopicは入らない
+    def _find_types(self):
+        # 全部見つかるかwait_sec秒経つまで、グラフから型名を探す
+        found = {}
         end = time.monotonic() + float(self.get_parameter('wait_sec').value)
         while time.monotonic() < end:
             for name, types in self.get_topic_names_and_types():
-                if name == self.topic:
-                    return types[0]
+                if name in self.counts:
+                    found[name] = types[0]
+            if len(found) == len(self.counts):
+                break
             rclpy.spin_once(self, timeout_sec=0.1)
-        return None
+        return found
 
     def run(self):
-        type_name = self._find_type()
-        # topicが見つからなければNGを出して終了
-        if type_name is None:
-            print(f' {MARK["NG"]}  {self.topic}: topic not found', flush=True)
-            return 'NG'
+        types = self._find_types()
 
+        # 見つかったtopicだけ購読する
         # raw=Trueでbyteのまま渡す（点群など重い型でも軽い）
-        self.create_subscription(get_message(type_name), self.topic, self._count,
-                                 qos_profile_sensor_data, raw=True)
+        # lambdaの既定引数t=topicで、そのtopic名を覚えさせる
+        for topic, type_name in types.items():
+            self.create_subscription(get_message(type_name), topic,
+                                     lambda _msg, t=topic: self._count(t),
+                                     qos_profile_sensor_data, raw=True)
 
         measure = float(self.get_parameter('measure_sec').value)
         self._spin_for(1.0)  # discovery待ち。この間の受信は数えない
-        self.count = 0
+        self.counts = {topic: 0 for topic in self.counts}
         self._spin_for(measure)
-        hz = self.count / measure
 
-        verdict = judge(hz, self.expected_hz, float(self.get_parameter('ok_ratio').value))
-        print(f' {MARK[verdict]}  {self.topic} [{type_name}]: '
-              f'{hz:.1f} Hz (expected {self.expected_hz:.1f})', flush=True)
-        return verdict
+        # YAMLに書いた順に1行ずつ結果を出す
+        ok_ratio = float(self.get_parameter('ok_ratio').value)
+        verdicts = []
+        for t in self.topics:
+            topic, expected_hz = t['topic'], float(t['expected_hz'])
+            # topicが見つからなければNG
+            if topic not in types:
+                print(f' {MARK["NG"]}  {topic}: topic not found', flush=True)
+                verdicts.append('NG')
+                continue
+            hz = self.counts[topic] / measure
+            verdict = judge(hz, expected_hz, ok_ratio)
+            print(f' {MARK[verdict]}  {topic} [{types[topic]}]: '
+                  f'{hz:.1f} Hz (expected {expected_hz:.1f})', flush=True)
+            verdicts.append(verdict)
+        return verdicts
 
 
 def main():
     rclpy.init()
     node = TopicRateCheck()
     try:
-        verdict = node.run()
+        verdicts = node.run()
     finally:
         node.destroy_node()
         rclpy.shutdown()
-    return 0 if verdict == 'OK' else 1
+    # 全部OKのときだけ0
+    return 0 if all(v == 'OK' for v in verdicts) else 1
 
 
 if __name__ == '__main__':
