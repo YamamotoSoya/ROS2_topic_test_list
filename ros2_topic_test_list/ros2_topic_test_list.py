@@ -1,13 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Soya Yamamoto
 # SPDX-License-Identifier: BSD-3-Clause
 
+import os
 import time
 
+from ament_index_python.packages import get_package_share_directory
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rosidl_runtime_py.utilities import get_message
+import yaml
 
 GREEN, YELLOW, RED, RESET = '\033[32m', '\033[33m', '\033[31m', '\033[0m'
 MARK = {'OK': f'{GREEN}✔ OK {RESET}',
@@ -25,14 +28,20 @@ def judge(hz, expected_hz, ok_ratio):
 class TopicRateCheck(Node):
     def __init__(self):
         super().__init__('topic_rate_check')
-        # 数値はexpected_hz:=10のように整数で渡されても受け付ける
+        # 数値はok_ratio:=1のように整数で渡されても受け付ける
         num = ParameterDescriptor(dynamic_typing=True)
-        self.declare_parameter('topic', '/test')    # 測りたいtopic名
-        self.declare_parameter('expected_hz', 10.0, num)  # 期待する周期（Hz）
+        sample = os.path.join(get_package_share_directory('ros2_topic_test_list'),
+                              'config', 'topics.yaml')
+        self.declare_parameter('config', sample)  # topicを書いたYAML。省略時は同梱のサンプル
         self.declare_parameter('ok_ratio', 0.9, num)  # 期待値の何倍以上でOKとするか
         self.declare_parameter('measure_sec', 4.0, num)  # 測定時間（s）
         self.declare_parameter('wait_sec', 5.0, num)  # topicが見つかるまで待つ時間（s）
-        self.topic = self.get_parameter('topic').value
+
+        # YAMLからtopic名と期待する周期を読む
+        with open(self.get_parameter('config').value) as f:
+            data = yaml.safe_load(f)
+        self.topic = data['topic']
+        self.expected_hz = float(data['expected_hz'])
         self.count = 0  # message受信数
 
     # message受信時にcountup
@@ -73,10 +82,9 @@ class TopicRateCheck(Node):
         self._spin_for(measure)
         hz = self.count / measure
 
-        expected = float(self.get_parameter('expected_hz').value)
-        verdict = judge(hz, expected, float(self.get_parameter('ok_ratio').value))
+        verdict = judge(hz, self.expected_hz, float(self.get_parameter('ok_ratio').value))
         print(f' {MARK[verdict]}  {self.topic} [{type_name}]: '
-              f'{hz:.1f} Hz (expected {expected:.1f})', flush=True)
+              f'{hz:.1f} Hz (expected {self.expected_hz:.1f})', flush=True)
         return verdict
 
 

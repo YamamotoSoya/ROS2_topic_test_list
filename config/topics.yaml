@@ -1,0 +1,3 @@
+# チェックしたいtopic
+topic: /test       # topic名
+expected_hz: 10    # 期待する周期（Hz）
