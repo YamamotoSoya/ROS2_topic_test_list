@@ -1,0 +1,12 @@
+name: test
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: ros:jazzy           # ROS 2 Jazzyの公式コンテナを使う
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ros2_ws/src/ROS2_topic_test_list  # ワークスペースの形でリポジトリを配置
+      - name: build and test
+        run: bash -xv ./ros2_ws/src/ROS2_topic_test_list/test/test.bash $GITHUB_WORKSPACE/ros2_ws
