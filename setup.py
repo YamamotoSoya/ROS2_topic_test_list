@@ -15,7 +15,8 @@ setup(
     zip_safe=True,
     maintainer='Soya Yamamoto',
     maintainer_email='arukahole137@gmail.com',
-    description='TODO: Package description',
+    description=('Check that ROS 2 topics listed in a YAML file '
+                 'are published at their expected rates'),
     license='BSD-3-Clause',
     extras_require={
         'test': [

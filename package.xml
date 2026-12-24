@@ -3,7 +3,7 @@
 <package format="3">
   <name>ros2_topic_test_list</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Check that ROS 2 topics listed in a YAML file are published at their expected rates</description>
   <maintainer email="arukahole137@gmail.com">Soya Yamamoto</maintainer>
   <license>BSD-3-Clause</license>
 
