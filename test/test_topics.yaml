@@ -1,0 +1,8 @@
+# test.bash用。/testはOK、/scanはLOW、/noneはNGになるはず
+topics:
+  - topic: /test
+    expected_hz: 10
+  - topic: /scan
+    expected_hz: 20
+  - topic: /none
+    expected_hz: 10

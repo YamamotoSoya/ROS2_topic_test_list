@@ -99,6 +99,11 @@ class TopicRateCheck(Node):
             print(f' {MARK[verdict]}  {topic} [{types[topic]}]: '
                   f'{hz:.1f} Hz (expected {expected_hz:.1f})', flush=True)
             verdicts.append(verdict)
+
+        # 何個中何個OKだったかを出す。全部OKなら緑、そうでなければ赤
+        n_ok = verdicts.count('OK')
+        color = GREEN if n_ok == len(verdicts) else RED
+        print(f'{color} {n_ok}/{len(verdicts)} OK{RESET}', flush=True)
         return verdicts
 
 
